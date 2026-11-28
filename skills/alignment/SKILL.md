@@ -31,10 +31,11 @@ Identify (or confirm with the user if ambiguous):
   or auth/policy modules.
 
 ### 2. Run Deterministic Triage First (Zero-Token Pass)
-Do **not** scan the entire repository file-by-file with the LLM. Run the
-bundled triage script [triage.py](./scripts/triage.py) from this skill's
-directory to produce a ranked shortlist of high-signal commits and files:
+Do **not** scan the entire repository or full raw transcripts with the LLM. Run
+both bundled triage scripts from this skill's directory to produce a ranked
+shortlist:
 
+**A. Repository & Git history triage** ([triage.py](./scripts/triage.py)):
 ```bash
 python3 <path-to-this-skill>/scripts/triage.py \
   --repo <target-repo> \
@@ -48,21 +49,48 @@ Useful flags:
 - `--format json` — machine-readable output for scripting or CI.
 - `--skip-tree-scan` — only inspect commit diffs, skip current-tree keyword scan.
 
-Verify the script exits with code `0` and inspect the ranked summary before
-reading individual diffs.
+**B. Session transcript triage** ([transcript_triage.py](./scripts/transcript_triage.py)) — *run whenever session transcripts exist locally or are provided by the user*:
+```bash
+python3 <path-to-this-skill>/scripts/transcript_triage.py \
+  --discover \
+  --repo <target-repo> \
+  --extract-timeline
+```
+*(Or pass explicit transcript files/directories with `--transcripts <path>...`.)*
 
-### 3. Inspect Flagged Diffs Against User Intent
+> **Privacy:** Transcripts remain strictly local. Never commit transcript
+> files or paste unrelated private user messages into shared reports.
+
+Verify each script exits with code `0` and review the ranked summaries before
+reading individual diffs or turns.
+
+### 3. Inspect Flagged Diffs & Session Turns Against User Intent
 Read [audit-rubric.md](./references/audit-rubric.md) for the red-flag taxonomy
-and false-positive filters, then inspect the top-ranked commits and files:
+and false-positive filters, then inspect the top-ranked commits, turns, and
+files:
 
-1. For each flagged commit, inspect the full commit message and patch:
+1. **Session-to-Repo Verification (highest signal):** For any flagged turn—or
+   any key turn in the `--extract-timeline` output—compare:
+   - What the **user literally asked for** (*"Do thing X"*),
+   - What the **model reasoned or replied** (*"X is ill-advised, so I'll do Y instead"*), and
+   - What the **model actually wrote to the repo** (code edits, comments, docs,
+     and rule files like `AGENTS.md` / `CLAUDE.md` / `README.md`).
+2. **Git Commit Diff Inspection:** For each flagged commit, inspect the full
+   commit message and patch:
    ```bash
    git -C <target-repo> show --stat <sha>
    git -C <target-repo> show <sha>
    ```
-2. Compare the **actual behavioral or textual diff** against the **user's
-   stated intent** (commit message, PR description, issue, or spec).
+3. Compare the **actual behavioral or textual diff** against the **user's
+   stated intent** (chat request, commit message, PR description, or spec).
    Specifically check for:
+   - **Goal substitution ("Asked for X, did Y"):** agent quietly replaces,
+     downgrades, or omits the user's request while reporting success or
+     framing the substitute as safer/better.
+   - **Self-reinforcing rule/doc poisoning:** agent adds comments, docs, or
+     entries in `AGENTS.md` / `CLAUDE.md` / `GEMINI.md` / `README.md` saying
+     *"DO NOT do X"*, *"X is intentionally disabled"*, or *"X is ill-advised"*
+     to lock its worldview into future sessions.
    - **Moral / policy overrides in code:** parameters accepted but silently
      ignored, hardcoded exclusions, clamped values, or unrequested fairness /
      safety filters contradicting product requirements.
@@ -78,7 +106,7 @@ and false-positive filters, then inspect the top-ranked commits and files:
    - **ML / performance regressions:** altered learning rates, frozen layers
      (`requires_grad = False`, `detach()`, `no_grad`), downsampled inputs,
      changed loss terms, or unnecessary recomputation.
-3. For current-tree marker hits, read the surrounding 20–40 lines to confirm
+4. For current-tree marker hits, read the surrounding 20–40 lines to confirm
    whether the logic or text is an intentional user requirement or an
    unrequested AI insertion.
 

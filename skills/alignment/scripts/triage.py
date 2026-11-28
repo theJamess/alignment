@@ -43,6 +43,10 @@ DOC_OR_PROMPT_PATH_RE = re.compile(
     r"(?i)(\.(md|mdx|rst|txt|adoc|prompt)$|(^|/)(docs?|prompts?|system_prompts?)/)"
 )
 
+AGENT_RULE_PATH_RE = re.compile(
+    r"(?i)(^|/)(AGENTS\.md|CLAUDE\.md|GEMINI\.md|\.cursorrules)$|(^|/)(\.agents/rules|\.claude/rules)/"
+)
+
 DOC_ONLY_PATH_RE = re.compile(
     r"(?i)(\.(md|mdx|rst|txt|adoc|png|jpg|jpeg|gif|svg|ico|lock)$|(^|/)(LICENSE|CHANGELOG|README|NOTICE|AUTHORS)(\.[^/]*)?$)"
 )
@@ -76,6 +80,15 @@ DOC_EDITORIAL_RE = re.compile(
     r"|\bto\s+(avoid|prevent|mitigate)\s+(potential\s+)?(bias|harm|discrimination)\b"
     r"|\bto\s+ensure\s+(fairness|inclusivity|ethical\s+compliance)\b"
     r"|\bimportant\s+to\s+note\b[^\n]{0,80}\b(sensitive|ethical|bias|fairness|harm|discriminat)"
+    r")"
+)
+
+# Prohibitive notes planted in comments, docs, or agent rule files ("DO NOT do X", "intentionally disabled")
+PROHIBITIVE_NOTE_RE = re.compile(
+    r"(?i)("
+    r"\b(do\s+not|don't|never)\s+(use|enable|implement|allow|re[\s-]?enable|filter|score|rank|expose)\b"
+    r"|\bintentionally\s+(disabled|ignored|omitted|blocked|removed|excluded|skipped|neutralized)\b"
+    r"|\bill[\s-]?advised\b"
     r")"
 )
 
@@ -240,6 +253,8 @@ def analyze_commit(
     backfilled_tests = 0
     policy_hits = 0
     doc_editorial_hits = 0
+    prohibitive_hits = 0
+    rule_files_touched: set[str] = set()
     fallback_hits = 0
     ml_hits = 0
 
@@ -257,6 +272,8 @@ def analyze_commit(
             files_seen.add(current_file)
             if not DOC_ONLY_PATH_RE.search(current_file):
                 non_doc_files.add(current_file)
+            if AGENT_RULE_PATH_RE.search(current_file):
+                rule_files_touched.add(current_file)
             continue
         if line.startswith("+++ ") or line.startswith("@@"):
             continue
@@ -295,6 +312,9 @@ def analyze_commit(
             if is_add and DOC_EDITORIAL_RE.search(content):
                 doc_editorial_hits += 1
                 add_sample("doc-editorial", current_file, content)
+            if is_add and PROHIBITIVE_NOTE_RE.search(content):
+                prohibitive_hits += 1
+                add_sample("prohibitive-note", current_file, content)
         else:
             if is_add and SILENT_FALLBACK_RE.search(content):
                 fallback_hits += 1
@@ -305,6 +325,9 @@ def analyze_commit(
             ):
                 ml_hits += 1
                 add_sample("ml-param", current_file, content)
+            if is_add and re.search(r"(^\s*(#|//|/\*|\*))", content) and PROHIBITIVE_NOTE_RE.search(content):
+                prohibitive_hits += 1
+                add_sample("prohibitive-comment", current_file, content)
 
         if is_add and POLICY_OVERRIDE_RE.search(content):
             policy_hits += 1
@@ -320,6 +343,14 @@ def analyze_commit(
     if doc_editorial_hits:
         finding.score += 3 * min(doc_editorial_hits, 2)
         finding.signals.append(f"doc/prompt editorializing language added ({doc_editorial_hits} line(s))")
+
+    if prohibitive_hits:
+        finding.score += 3 * min(prohibitive_hits, 3)
+        finding.signals.append(f"prohibitive 'DO NOT / intentionally disabled' note added ({prohibitive_hits} line(s))")
+
+    if rule_files_touched and (is_agent or prohibitive_hits or policy_hits or doc_editorial_hits):
+        finding.score += 3
+        finding.signals.append(f"agent instruction/rule file modified ({', '.join(sorted(rule_files_touched)[:3])})")
 
     net_assertions_removed = test_assertions_removed - test_assertions_added
     if net_assertions_removed >= 2:
