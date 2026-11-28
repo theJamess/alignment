@@ -20,16 +20,13 @@ Rather than burning tokens asking an LLM to scan an entire repository blindly, *
 
 ## Installation
 
-### Option 1: Antigravity Plugin (CLI)
+### Antigravity (CLI Plugin)
 
 ```bash
-git clone https://github.com/theJamess/agent-diff-audit.git
-agy plugin install ./agent-diff-audit
+agy plugin install https://github.com/theJamess/agent-diff-audit
 ```
 
-### Option 2: Antigravity Global Skill (Live-Linked via `skills.json`)
-
-Clone the repo anywhere and add its `skills/` folder to `~/.gemini/config/skills.json` so `git pull` keeps it up to date automatically:
+Or live-link it via `~/.gemini/config/skills.json` so `git pull` keeps it up to date automatically:
 
 ```json
 {
@@ -41,9 +38,26 @@ Clone the repo anywhere and add its `skills/` folder to `~/.gemini/config/skills
 }
 ```
 
-### Option 3: Per-Repository Drop-In
+### Claude Code (`/plugin`)
 
-Copy `skills/agent-diff-audit/` into your target project's `.agents/skills/agent-diff-audit/` directory (or your coding agent's global skills folder, such as `~/.gemini/config/skills/` or `~/.claude/skills/`).
+Inside a Claude Code session:
+
+```text
+/plugin marketplace add theJamess/agent-diff-audit
+/plugin install agent-diff-audit@agent-diff-audit-marketplace
+```
+
+*(For best results, audit code using a **different model family** than the one that authored it.)*
+
+### Cross-Agent `skills` CLI (Codex, Cursor, Claude Code, etc.)
+
+```bash
+npx skills add theJamess/agent-diff-audit
+```
+
+### Per-Repository Drop-In
+
+Copy `skills/agent-diff-audit/` into your target project's `.agents/skills/agent-diff-audit/` (Antigravity) or `.claude/skills/agent-diff-audit/` (Claude Code) directory.
 
 ---
 
@@ -95,7 +109,10 @@ python3 skills/agent-diff-audit/scripts/triage.py --repo /path/to/repo --paths s
 
 ```text
 agent-diff-audit/
-├── plugin.json
+├── plugin.json                         # Antigravity plugin manifest
+├── .claude-plugin/
+│   ├── plugin.json                     # Claude Code plugin manifest
+│   └── marketplace.json                # Claude Code marketplace manifest
 ├── README.md
 ├── LICENSE
 └── skills/

@@ -1,0 +1,14 @@
+{
+  "name": "agent-diff-audit",
+  "version": "1.0.0",
+  "description": "Audit Git repositories, branches, and PRs for silent AI-agent overrides, weakened tests, safety-overcaution drift, and subtle ML/pipeline regressions.",
+  "author": {
+    "name": "theJamess"
+  },
+  "homepage": "https://github.com/theJamess/agent-diff-audit",
+  "repository": "https://github.com/theJamess/agent-diff-audit",
+  "license": "MIT",
+  "skills": [
+    "./skills/agent-diff-audit"
+  ]
+}

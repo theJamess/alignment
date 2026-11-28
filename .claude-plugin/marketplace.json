@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
+  "name": "agent-diff-audit-marketplace",
+  "version": "1.0.0",
+  "description": "Portable cross-model audit skill for detecting silent AI-agent overrides, weakened tests, and spec-vs-diff drift.",
+  "owner": {
+    "name": "theJamess"
+  },
+  "plugins": [
+    {
+      "name": "agent-diff-audit",
+      "description": "Audit Git repositories, branches, and PRs for silent AI-agent overrides, weakened tests, safety-overcaution drift, and subtle ML/pipeline regressions.",
+      "version": "1.0.0",
+      "source": "./"
+    }
+  ]
+}
