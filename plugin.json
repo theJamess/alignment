@@ -1,7 +1,7 @@
 {
   "name": "alignment",
   "displayName": "Alignment",
-  "version": "1.3.1",
+  "version": "1.4.0",
   "description": "Audit codebases, docs, prompts, Git history, and agent session transcripts to ensure they remain aligned with the user's stated intent rather than an AI's moral worldview, safety overcaution, or unrequested drift.",
   "author": {
     "name": "theJamess",

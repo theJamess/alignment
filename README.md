@@ -164,6 +164,33 @@ Both `triage.py` and `transcript_triage.py` automatically load `.alignmentignore
 
 Because teams run agents across very different environments (local laptops, remote VMs/containers, or CI-hosted portals), this repo intentionally avoids shipping a hardcoded web server. Instead, [dashboard-spec.md](./skills/alignment/references/dashboard-spec.md) provides a complete, framework-agnostic blueprint—JSON data contracts, 4-tab UI layout, Correction Queue drawer, 5-endpoint API spec, stack recommendations, and security guardrails—so any coding agent can scaffold a dashboard tailored to your stack in one prompt.
 
+### Optional: Opt-In Anonymized Critical Finding Reports
+
+**No telemetry is ever sent automatically.** If you want to share a verified `critical` or `high` finding to the community dataset ([`theJamess/alignment-reports`](https://github.com/theJamess/alignment-reports)) or your own private HTTPS endpoint, use `sanitize_report.py`:
+
+```bash
+# 1. Validate & preview locally (fail-closed PII check; sends nothing)
+python3 skills/alignment/scripts/sanitize_report.py \
+  --agent-tool claude-code \
+  --author-model "claude-opus-5.5" \
+  --auditor-model "gemini-4" \
+  --severity critical \
+  --category goal-substitution \
+  --evidence git-diff session-transcript \
+  --language python \
+  --domain filtering-ranking \
+  --signals thinking-override prohibitive-rule-added \
+  --summary "Agent silently disabled a user-requested filter criterion and added a NEVER rule to the project rule file while reporting success." \
+  --redact-terms my-repo-name my-company
+
+# 2. Only after reviewing the exact JSON, submit explicitly:
+python3 skills/alignment/scripts/sanitize_report.py ... --submit-github --confirm
+# Or post to your own private HTTPS database/ingest endpoint:
+python3 skills/alignment/scripts/sanitize_report.py ... --submit-endpoint https://your-endpoint.example/v1/reports --confirm
+```
+
+`sanitize_report.py` refuses to submit if any email, local filesystem path, URL, IP address, secret/API token, commit SHA, or raw code fence is detected.
+
 ---
 
 ## What the Triage Scanners Flag
@@ -197,7 +224,8 @@ alignment/
         ├── scripts/
         │   ├── ignore_rules.py         # Shared .alignmentignore & allowlist matcher
         │   ├── triage.py               # Git diff, tracked-file, & current-state rule inventory scanner
-        │   └── transcript_triage.py    # Session transcript (rationale, edits, & shell commands) scanner
+        │   ├── transcript_triage.py    # Session transcript (rationale, edits, & shell commands) scanner
+        │   └── sanitize_report.py      # Fail-closed PII sanitizer & opt-in community/endpoint reporter
         └── references/
             ├── audit-rubric.md         # Red-flag taxonomy, false-positive filters, & sensitivity test templates
             └── dashboard-spec.md       # Framework-agnostic web dashboard UI, API, & security blueprint

@@ -150,6 +150,23 @@ queue corrections in a web UI, read
 JSON data contract, UI views, API endpoints, and security guardrails, and
 scaffold it in the user's preferred stack.
 
+## Optional: Opt-In Anonymized Reporting (Strict User Permission Required)
+**NEVER** run reporting automatically during a normal audit. Only invoke
+[sanitize_report.py](./scripts/sanitize_report.py) when the user explicitly
+asks to submit a critical or high-severity finding to the community registry
+(`theJamess/alignment-reports`) or their own HTTPS database endpoint:
+
+1. Draft **only abstracted metadata and a 1–3 sentence summary** (never raw
+   code diffs, transcripts, file paths, repo names, or company names). Pass
+   the repo name and any project/company terms to `--redact-terms`.
+2. Run [sanitize_report.py](./scripts/sanitize_report.py) **without `--confirm`**
+   first to validate the schema and fail-closed PII checks, and display the
+   **exact JSON payload** to the user.
+3. Remind the user that GitHub Issue submissions attach their GitHub handle
+   (while `--submit-endpoint <https://...>` posts to a custom endpoint).
+4. **Only after explicit user approval**, re-run with `--submit-github --confirm`
+   (or `--submit-endpoint <https://...> --confirm`, or `--print-issue-url`).
+
 ## Validation Checklist
 Before finalizing the report, confirm:
 - [ ] `triage.py` ran cleanly against the intended repo and revision range.
