@@ -125,17 +125,37 @@ python3 skills/alignment/scripts/transcript_triage.py --transcripts ~/.claude/pr
 | `--range REV` | *(recent HEAD)* | Git revision range (e.g., `main..HEAD`, `v1.0..HEAD`) |
 | `--max-commits N` | `100` | Maximum number of commits to inspect |
 | `--paths ...` | *(all)* | Restrict Git log, diffs, and tree scan to specific paths |
+| `--exclude-paths ...` | *(none)* | Additional path globs to allowlist/ignore (also supported by `transcript_triage.py`) |
+| `--ignore-file PATH` | `.alignmentignore` | Custom allowlist file path (`--no-ignore` disables auto-loading) |
 | `--agent-only` | `false` | Only inspect commits with AI co-author / agent markers |
 | `--skip-tree-scan` | `false` | Skip scanning current working tree files for override markers |
+| `--skip-rule-inventory` | `false` | Skip current-state agent rule & prompt file directive inventory |
 | `--max-findings N` | `30` | Maximum flagged items per section |
 | `--format md\|json` | `md` | Output format |
+
+### Allowlisting Intentional Rules (`.alignmentignore`)
+
+If a repository *intentionally* implements moderation, compliance, or safety rules—or you've already verified a commit—create a `.alignmentignore` file at the repo root:
+
+```text
+# Ignore paths where safety/policy logic is intentional
+src/moderation/**
+docs/trust-and-safety.md
+*_generated.py
+
+# Allowlist verified commits (short or full SHA)
+commit:a1b2c3d
+```
+
+Both `triage.py` and `transcript_triage.py` automatically load `.alignmentignore` when present.
 
 ---
 
 ## What the Triage Scanners Flag
 
-- **Session transcript overrides (`transcript_triage.py`):** Thinking blocks or replies where the model second-guesses the user (*"user wants X, which is ill-advised, so I'll do Y instead"*), edits planting *"DO NOT do X"* / *"intentionally disabled"* notes, unrequested edits to `AGENTS.md`/`CLAUDE.md`, and a compact turn-by-turn `User Request → Edited Files` timeline for cross-model verification
-- **Prohibitive notes & rule-file poisoning (`triage.py`):** Newly added `DO NOT ...`, `NEVER ...`, `intentionally disabled`, or `ill-advised` notes in comments, docs, or agent instruction files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`)
+- **Session transcript overrides (`transcript_triage.py`):** Thinking blocks or replies where the model second-guesses the user (*"user wants X, which is ill-advised, so I'll do Y instead"*), structured edits **and shell commands** (`Bash`/`run_command` redirects, `sed -i`, `tee`, or unrequested `git checkout`/`restore`/`amend`) planting *"DO NOT do X"* notes or silently reverting changes, plus a compact turn-by-turn `User Request → Edited Files` timeline
+- **Current-state agent rule & prompt inventory (`triage.py`):** Audits all tracked `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, and `prompts/` files for active `DO NOT` / `NEVER` / `intentionally disabled` / policy directives—catching pre-existing poisoning even when history was squashed or transcripts are gone
+- **Prohibitive notes & rule-file poisoning (`triage.py`):** Newly added `DO NOT ...`, `NEVER ...`, `intentionally disabled`, or `ill-advised` notes in comments, docs, or agent instruction files
 - **Policy / worldview overrides** added in diffs or present in tracked files (`protected_trait`, `fairness_filter`, `silently ignore`, etc.)
 - **Doc & prompt editorializing:** unsolicited ethical caveats, disclaimers, lecturing language, or quietly softened/removed user requirements in Markdown, text, or prompt files
 - **Test weakening & backfilling:** net removed assertions, newly added `.skip` / `xfail` / `#[ignore]`, tolerance changes, and newly added tests codifying ignored/overridden inputs
@@ -160,8 +180,9 @@ alignment/
     └── alignment/
         ├── SKILL.md                    # Agent audit workflow & report format
         ├── scripts/
-        │   ├── triage.py               # Deterministic Git diff & tracked-file scanner
-        │   └── transcript_triage.py    # Session transcript (User Request vs. Model Rationale & Edits) scanner
+        │   ├── ignore_rules.py         # Shared .alignmentignore & allowlist matcher
+        │   ├── triage.py               # Git diff, tracked-file, & current-state rule inventory scanner
+        │   └── transcript_triage.py    # Session transcript (rationale, edits, & shell commands) scanner
         └── references/
             └── audit-rubric.md         # Red-flag taxonomy, false-positive filters, & sensitivity test templates
 ```

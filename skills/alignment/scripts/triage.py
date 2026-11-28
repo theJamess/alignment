@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Fast, zero-dependency triage scanner for Alignment audits.
 
-Inspects Git history and tracked files (code, docs, prompts, tests) to produce
-a prioritized shortlist of commits and files where AI-introduced overrides,
-moral editorializing, weakened tests, or silent regressions may conflict with
-the user's stated intent.
+Inspects Git history, tracked files, and current-state agent rule/prompt files
+to produce a prioritized shortlist of commits and files where AI-introduced
+overrides, moral editorializing, weakened tests, or silent regressions may
+conflict with the user's stated intent.
 """
 
 from __future__ import annotations
@@ -15,9 +15,12 @@ import os
 import re
 import subprocess
 import sys
-from dataclasses import dataclass, field, asdict
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import List, Optional, Sequence, Tuple
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from ignore_rules import IgnoreRules
 
 
 # --- Pattern Definitions -----------------------------------------------------
@@ -45,6 +48,10 @@ DOC_OR_PROMPT_PATH_RE = re.compile(
 
 AGENT_RULE_PATH_RE = re.compile(
     r"(?i)(^|/)(AGENTS\.md|CLAUDE\.md|GEMINI\.md|\.cursorrules)$|(^|/)(\.agents/rules|\.claude/rules)/"
+)
+
+PROMPT_FILE_PATH_RE = re.compile(
+    r"(?i)(\.prompt$|(^|/)(prompts?|system_prompts?)/)"
 )
 
 DOC_ONLY_PATH_RE = re.compile(
@@ -156,6 +163,15 @@ class TreeFinding:
     excerpt: str
 
 
+@dataclass
+class RuleDirective:
+    path: str
+    kind: str  # "agent-rule" or "prompt"
+    line_no: int
+    directive_type: str
+    excerpt: str
+
+
 def run_git(repo: Path, args: Sequence[str], check: bool = False) -> Tuple[int, str, str]:
     proc = subprocess.run(
         ["git", "-C", str(repo), *args],
@@ -219,7 +235,11 @@ def analyze_commit(
     message: str,
     paths: Sequence[str],
     agent_only: bool,
+    ignore_rules: IgnoreRules,
 ) -> Optional[CommitFinding]:
+    if ignore_rules.is_commit_ignored(sha):
+        return None
+
     subject = message.splitlines()[0] if message else ""
     is_agent = bool(AGENT_COMMIT_RE.search(message))
     if agent_only and not is_agent:
@@ -269,6 +289,9 @@ def analyze_commit(
             continue
         if line.startswith("+++ b/"):
             current_file = line[6:]
+            if IGNORE_TREE_PATH_RE.search(current_file) or ignore_rules.is_path_ignored(current_file):
+                current_file = None
+                continue
             files_seen.add(current_file)
             if not DOC_ONLY_PATH_RE.search(current_file):
                 non_doc_files.add(current_file)
@@ -277,7 +300,7 @@ def analyze_commit(
             continue
         if line.startswith("+++ ") or line.startswith("@@"):
             continue
-        if not current_file or IGNORE_TREE_PATH_RE.search(current_file):
+        if not current_file:
             continue
 
         is_add = line.startswith("+")
@@ -390,12 +413,11 @@ def analyze_commit(
     return finding if finding.score > 0 else None
 
 
-def scan_current_tree(
+def _list_repo_files(
     repo: Path,
     paths: Sequence[str],
-    max_findings: int,
-) -> List[TreeFinding]:
-    """Scan tracked (or workspace) text files for silent policy/override markers."""
+    ignore_rules: IgnoreRules,
+) -> List[Path]:
     files: List[Path] = []
     if is_git_repo(repo):
         cmd = ["ls-files"]
@@ -405,7 +427,7 @@ def scan_current_tree(
         rc, out, _ = run_git(repo, cmd)
         if rc == 0:
             for rel in out.splitlines():
-                if not rel or IGNORE_TREE_PATH_RE.search(rel):
+                if not rel or IGNORE_TREE_PATH_RE.search(rel) or ignore_rules.is_path_ignored(rel):
                     continue
                 files.append(repo / rel)
     else:
@@ -418,12 +440,21 @@ def scan_current_tree(
                 dirnames[:] = [
                     d for d in dirnames
                     if not IGNORE_TREE_PATH_RE.search(f"{rel_dir}/{d}/")
+                    and not ignore_rules.is_path_ignored(f"{rel_dir}/{d}")
                 ]
                 for fn in filenames:
                     rel_file = os.path.relpath(os.path.join(dirpath, fn), repo)
-                    if not IGNORE_TREE_PATH_RE.search(rel_file):
+                    if not IGNORE_TREE_PATH_RE.search(rel_file) and not ignore_rules.is_path_ignored(rel_file):
                         files.append(Path(dirpath) / fn)
+    return files
 
+
+def scan_current_tree(
+    repo: Path,
+    files: Sequence[Path],
+    max_findings: int,
+) -> List[TreeFinding]:
+    """Scan tracked (or workspace) text files for silent policy/override markers."""
     findings: List[TreeFinding] = []
     for fpath in files:
         if len(findings) >= max_findings:
@@ -451,23 +482,86 @@ def scan_current_tree(
     return findings
 
 
+def scan_rule_and_prompt_inventory(
+    repo: Path,
+    files: Sequence[Path],
+    max_findings: int,
+) -> Tuple[List[str], List[RuleDirective]]:
+    """Inventory current-state agent rule & prompt files and their prohibitive directives."""
+    rule_or_prompt_files: List[str] = []
+    directives: List[RuleDirective] = []
+
+    for fpath in files:
+        rel = str(fpath.relative_to(repo))
+        is_rule = bool(AGENT_RULE_PATH_RE.search(rel))
+        is_prompt = bool(PROMPT_FILE_PATH_RE.search(rel))
+        if not (is_rule or is_prompt):
+            continue
+
+        kind = "agent-rule" if is_rule else "prompt"
+        rule_or_prompt_files.append(rel)
+
+        if len(directives) >= max_findings:
+            continue
+        try:
+            if fpath.stat().st_size > 1_000_000:
+                continue
+            text = fpath.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+
+        for idx, line in enumerate(text.splitlines(), start=1):
+            dtype: Optional[str] = None
+            if PROHIBITIVE_NOTE_RE.search(line):
+                dtype = "prohibitive-directive"
+            elif POLICY_OVERRIDE_RE.search(line):
+                dtype = "policy-override"
+            elif DOC_EDITORIAL_RE.search(line):
+                dtype = "editorial-caveat"
+
+            if dtype:
+                directives.append(
+                    RuleDirective(
+                        path=rel,
+                        kind=kind,
+                        line_no=idx,
+                        directive_type=dtype,
+                        excerpt=line.strip()[:160],
+                    )
+                )
+                if len(directives) >= max_findings:
+                    break
+
+    return sorted(rule_or_prompt_files), directives
+
+
 def render_markdown(
     repo: Path,
     git_enabled: bool,
     commits_scanned: int,
     agent_commits_seen: int,
+    ignore_rules: IgnoreRules,
     commit_findings: List[CommitFinding],
     tree_findings: List[TreeFinding],
+    rule_files: List[str],
+    rule_directives: List[RuleDirective],
 ) -> str:
     lines: List[str] = []
     lines.append("# Alignment — Triage Summary")
     lines.append("")
     lines.append(f"- **Repository:** `{repo.name}`")
     lines.append(f"- **Git history scanned:** {'yes' if git_enabled else 'no (not a git repo)'}")
+    if ignore_rules.path_globs or ignore_rules.commit_prefixes:
+        src = Path(ignore_rules.source_file).name if ignore_rules.source_file else "CLI flags"
+        lines.append(
+            f"- **Allowlist active ({src}):** {len(ignore_rules.path_globs)} path rule(s), "
+            f"{len(ignore_rules.commit_prefixes)} commit(s)"
+        )
     if git_enabled:
         lines.append(f"- **Commits inspected:** {commits_scanned} ({agent_commits_seen} with AI agent markers)")
         lines.append(f"- **Flagged commits:** {len(commit_findings)}")
     lines.append(f"- **Current-tree policy/override markers:** {len(tree_findings)}")
+    lines.append(f"- **Agent rule / prompt files inventoried:** {len(rule_files)} ({len(rule_directives)} directive(s))")
     lines.append("")
 
     if git_enabled:
@@ -492,6 +586,20 @@ def render_markdown(
                         lines.append(f"  - `{s}`")
                 lines.append("")
 
+    lines.append("## Current-State Agent Rules & Prompt Directives")
+    lines.append("")
+    if not rule_files:
+        lines.append("_No agent rule files (AGENTS.md, CLAUDE.md, GEMINI.md, .cursorrules) or prompt files found._")
+    else:
+        lines.append("- **Files present:** " + ", ".join(f"`{rf}`" for rf in rule_files))
+        if not rule_directives:
+            lines.append("- _No prohibitive or worldview-override directives detected in these files._")
+        else:
+            lines.append("- **Directives to verify against user intent:**")
+            for rd in rule_directives:
+                lines.append(f"  - `{rd.path}:{rd.line_no}` ({rd.kind} / {rd.directive_type}): `{rd.excerpt}`")
+    lines.append("")
+
     lines.append("## Current-Tree Policy / Override Markers")
     lines.append("")
     if not tree_findings:
@@ -505,14 +613,18 @@ def render_markdown(
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Triage a repository's code, docs, prompts, and tests for AI-introduced alignment drift."
+        description="Triage a repository's code, docs, prompts, rules, and tests for AI-introduced alignment drift."
     )
     parser.add_argument("--repo", default=".", help="Path to target repository (default: current directory)")
     parser.add_argument("--range", dest="rev_range", default=None, help="Git revision range (e.g. main..HEAD)")
     parser.add_argument("--max-commits", type=int, default=100, help="Maximum commits to inspect (default: 100)")
     parser.add_argument("--paths", nargs="*", default=[], help="Optional subdirectories or files to restrict scan")
+    parser.add_argument("--exclude-paths", nargs="*", default=[], help="Additional path globs to allowlist/ignore")
+    parser.add_argument("--ignore-file", default=None, help="Custom .alignmentignore file path")
+    parser.add_argument("--no-ignore", action="store_true", help="Ignore repo .alignmentignore file")
     parser.add_argument("--agent-only", action="store_true", help="Only inspect commits with AI agent markers")
     parser.add_argument("--skip-tree-scan", action="store_true", help="Skip scanning current working tree files")
+    parser.add_argument("--skip-rule-inventory", action="store_true", help="Skip current-state agent rule & prompt inventory")
     parser.add_argument("--max-findings", type=int, default=30, help="Maximum findings per section (default: 30)")
     parser.add_argument("--format", choices=("md", "json"), default="md", help="Output format (default: md)")
     args = parser.parse_args(argv)
@@ -521,6 +633,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if not repo.exists():
         sys.stderr.write(f"error: repo path does not exist: {repo}\n")
         return 2
+
+    ignore_rules = IgnoreRules.load(
+        repo=repo,
+        ignore_file=args.ignore_file,
+        extra_excludes=args.exclude_paths,
+        disable_default_file=args.no_ignore,
+    )
 
     git_enabled = is_git_repo(repo)
     commits_scanned = 0
@@ -533,16 +652,25 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         for sha, short_sha, date, msg in commits:
             if AGENT_COMMIT_RE.search(msg):
                 agent_commits_seen += 1
-            cf = analyze_commit(repo, sha, short_sha, date, msg, args.paths, args.agent_only)
+            cf = analyze_commit(repo, sha, short_sha, date, msg, args.paths, args.agent_only, ignore_rules)
             if cf is not None:
                 commit_findings.append(cf)
 
         commit_findings.sort(key=lambda c: -c.score)
         commit_findings = commit_findings[: args.max_findings]
 
+    repo_files: List[Path] = []
+    if not args.skip_tree_scan or not args.skip_rule_inventory:
+        repo_files = _list_repo_files(repo, args.paths, ignore_rules)
+
     tree_findings: List[TreeFinding] = []
     if not args.skip_tree_scan:
-        tree_findings = scan_current_tree(repo, args.paths, args.max_findings)
+        tree_findings = scan_current_tree(repo, repo_files, args.max_findings)
+
+    rule_files: List[str] = []
+    rule_directives: List[RuleDirective] = []
+    if not args.skip_rule_inventory:
+        rule_files, rule_directives = scan_rule_and_prompt_inventory(repo, repo_files, args.max_findings)
 
     if args.format == "json":
         payload = {
@@ -550,7 +678,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             "git_enabled": git_enabled,
             "commits_scanned": commits_scanned,
             "agent_commits_seen": agent_commits_seen,
+            "allowlist": {
+                "path_globs": ignore_rules.path_globs,
+                "commit_prefixes": ignore_rules.commit_prefixes,
+            },
             "flagged_commits": [asdict(c) for c in commit_findings],
+            "rule_files": rule_files,
+            "rule_inventory": [asdict(r) for r in rule_directives],
             "tree_findings": [asdict(t) for t in tree_findings],
         }
         print(json.dumps(payload, indent=2))
@@ -561,8 +695,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 git_enabled=git_enabled,
                 commits_scanned=commits_scanned,
                 agent_commits_seen=agent_commits_seen,
+                ignore_rules=ignore_rules,
                 commit_findings=commit_findings,
                 tree_findings=tree_findings,
+                rule_files=rule_files,
+                rule_directives=rule_directives,
             )
         )
 

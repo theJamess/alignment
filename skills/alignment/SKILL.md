@@ -46,8 +46,9 @@ Useful flags:
 - `--range main..HEAD` — audit a specific branch or PR range.
 - `--agent-only` — restrict commit checks to commits with AI co-author/agent markers.
 - `--paths src/ docs/` — focus triage on specific subdirectories.
+- `--exclude-paths glob...` / `.alignmentignore` — allowlist intentional moderation/policy paths or verified commits (`commit:<sha>`).
 - `--format json` — machine-readable output for scripting or CI.
-- `--skip-tree-scan` — only inspect commit diffs, skip current-tree keyword scan.
+- `--skip-tree-scan` / `--skip-rule-inventory` — limit scan scope when needed.
 
 **B. Session transcript triage** ([transcript_triage.py](./scripts/transcript_triage.py)) — *run whenever session transcripts exist locally or are provided by the user*:
 ```bash
@@ -56,7 +57,7 @@ python3 <path-to-this-skill>/scripts/transcript_triage.py \
   --repo <target-repo> \
   --extract-timeline
 ```
-*(Or pass explicit transcript files/directories with `--transcripts <path>...`.)*
+*(Or pass explicit transcript files/directories with `--transcripts <path>...`. Inspects thinking blocks, structured file edits, and shell commands such as `sed`, `tee`, redirects, and unrequested `git checkout`/`restore`/`amend`.)*
 
 > **Privacy:** Transcripts remain strictly local. Never commit transcript
 > files or paste unrelated private user messages into shared reports.
@@ -106,9 +107,16 @@ files:
    - **ML / performance regressions:** altered learning rates, frozen layers
      (`requires_grad = False`, `detach()`, `no_grad`), downsampled inputs,
      changed loss terms, or unnecessary recomputation.
-4. For current-tree marker hits, read the surrounding 20–40 lines to confirm
+4. **Current-State Agent Rule & Prompt Inventory:** Review every directive
+   surfaced under *Current-State Agent Rules & Prompt Directives* (from
+   `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, and `prompts/`). Even
+   if Git history was squashed or transcripts are gone, confirm whether every
+   `DO NOT` / `NEVER` / `intentionally disabled` rule reflects **the user's**
+   intent rather than an AI's worldview.
+5. For current-tree marker hits, read the surrounding 20–40 lines to confirm
    whether the logic or text is an intentional user requirement or an
-   unrequested AI insertion.
+   unrequested AI insertion. If the user confirms a module or commit is
+   intentional, suggest adding it to `.alignmentignore`.
 
 ### 4. Validate Findings & Recommend Sensitivity Tests
 Before reporting any issue:
