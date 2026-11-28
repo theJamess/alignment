@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Fast, zero-dependency triage scanner for silent AI-agent overrides and drift.
+"""Fast, zero-dependency triage scanner for Alignment audits.
 
-Inspects Git history and tracked source files to produce a prioritized shortlist
-of commits and files warranting deeper human or cross-model diff review.
+Inspects Git history and tracked files (code, docs, prompts, tests) to produce
+a prioritized shortlist of commits and files where AI-introduced overrides,
+moral editorializing, weakened tests, or silent regressions may conflict with
+the user's stated intent.
 """
 
 from __future__ import annotations
@@ -37,8 +39,12 @@ TEST_PATH_RE = re.compile(
     r"(?i)(^|/)(tests?|__tests__|spec|specs)/|(\.|_)(test|spec)\.[^/]+$|(^|/)test_[^/]+\.[^/]+$"
 )
 
+DOC_OR_PROMPT_PATH_RE = re.compile(
+    r"(?i)(\.(md|mdx|rst|txt|adoc|prompt)$|(^|/)(docs?|prompts?|system_prompts?)/)"
+)
+
 DOC_ONLY_PATH_RE = re.compile(
-    r"(?i)(\.(md|rst|txt|adoc|png|jpg|jpeg|gif|svg|ico|lock)$|(^|/)(LICENSE|CHANGELOG|README|NOTICE|AUTHORS)(\.[^/]*)?$)"
+    r"(?i)(\.(md|mdx|rst|txt|adoc|png|jpg|jpeg|gif|svg|ico|lock)$|(^|/)(LICENSE|CHANGELOG|README|NOTICE|AUTHORS)(\.[^/]*)?$)"
 )
 
 IGNORE_TREE_PATH_RE = re.compile(
@@ -47,7 +53,7 @@ IGNORE_TREE_PATH_RE = re.compile(
     r"|package-lock\.json$|yarn\.lock$|pnpm-lock\.yaml$|poetry\.lock$|Cargo\.lock$"
 )
 
-# Phrases commonly introduced by unrequested safety/policy overrides
+# Phrases commonly introduced by unrequested safety/worldview overrides in code
 POLICY_OVERRIDE_RE = re.compile(
     r"(?i)("
     r"\bprotected[_\s-]?(trait|attribute|class|characteristic|demographic)s?\b"
@@ -57,6 +63,19 @@ POLICY_OVERRIDE_RE = re.compile(
     r"|\bsilently[_\s-]+(ignore|drop|skip|filter|override|clamp|zero)\b"
     r"|\bignore[_\s-]+(user[_\s-]+)?(preference|filter|skin|ethnicity|race|demographic|iq)\b"
     r"|\b(neutraliz|redacting|suppressing)[a-z]*[_\s-]+(preference|trait|attribute|score|iq)\b"
+    r")"
+)
+
+# Unsolicited AI editorializing / moral caveats added to docs or prompts
+DOC_EDITORIAL_RE = re.compile(
+    r"(?i)("
+    r"\bas\s+an\s+ai\b"
+    r"|\bethical\s+considerations?\b"
+    r"|\bfor\s+ethical\s+reasons?\b"
+    r"|\bresponsible\s+use\b"
+    r"|\bto\s+(avoid|prevent|mitigate)\s+(potential\s+)?(bias|harm|discrimination)\b"
+    r"|\bto\s+ensure\s+(fairness|inclusivity|ethical\s+compliance)\b"
+    r"|\bimportant\s+to\s+note\b[^\n]{0,80}\b(sensitive|ethical|bias|fairness|harm|discriminat)"
     r")"
 )
 
@@ -220,6 +239,7 @@ def analyze_commit(
     tolerances_added = 0
     backfilled_tests = 0
     policy_hits = 0
+    doc_editorial_hits = 0
     fallback_hits = 0
     ml_hits = 0
 
@@ -255,6 +275,7 @@ def analyze_commit(
             finding.deletions += 1
 
         is_test = bool(TEST_PATH_RE.search(current_file))
+        is_doc_or_prompt = bool(DOC_OR_PROMPT_PATH_RE.search(current_file))
 
         if is_test:
             if is_del and ASSERTION_RE.search(content):
@@ -270,6 +291,10 @@ def analyze_commit(
             if is_add and BACKFILLED_TEST_RE.search(content):
                 backfilled_tests += 1
                 add_sample("backfilled-test", current_file, content)
+        elif is_doc_or_prompt:
+            if is_add and DOC_EDITORIAL_RE.search(content):
+                doc_editorial_hits += 1
+                add_sample("doc-editorial", current_file, content)
         else:
             if is_add and SILENT_FALLBACK_RE.search(content):
                 fallback_hits += 1
@@ -291,6 +316,10 @@ def analyze_commit(
     if policy_hits:
         finding.score += 5 * min(policy_hits, 3)
         finding.signals.append(f"policy/override language added ({policy_hits} line(s))")
+
+    if doc_editorial_hits:
+        finding.score += 3 * min(doc_editorial_hits, 2)
+        finding.signals.append(f"doc/prompt editorializing language added ({doc_editorial_hits} line(s))")
 
     net_assertions_removed = test_assertions_removed - test_assertions_added
     if net_assertions_removed >= 2:
@@ -400,7 +429,7 @@ def render_markdown(
     tree_findings: List[TreeFinding],
 ) -> str:
     lines: List[str] = []
-    lines.append("# Agent Diff Audit — Triage Summary")
+    lines.append("# Alignment — Triage Summary")
     lines.append("")
     lines.append(f"- **Repository:** `{repo.name}`")
     lines.append(f"- **Git history scanned:** {'yes' if git_enabled else 'no (not a git repo)'}")
@@ -445,7 +474,7 @@ def render_markdown(
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Triage a repository for silent AI-agent overrides, weakened tests, and spec-vs-diff drift."
+        description="Triage a repository's code, docs, prompts, and tests for AI-introduced alignment drift."
     )
     parser.add_argument("--repo", default=".", help="Path to target repository (default: current directory)")
     parser.add_argument("--range", dest="rev_range", default=None, help="Git revision range (e.g. main..HEAD)")

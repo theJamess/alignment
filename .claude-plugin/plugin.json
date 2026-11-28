@@ -1,14 +1,14 @@
 {
-  "name": "agent-diff-audit",
+  "name": "alignment",
   "version": "1.0.0",
-  "description": "Audit Git repositories, branches, and PRs for silent AI-agent overrides, weakened tests, safety-overcaution drift, and subtle ML/pipeline regressions.",
+  "description": "Audit codebases, docs, prompts, and Git history to ensure they remain aligned with the user's stated intent rather than an AI's moral worldview, safety overcaution, or unrequested drift.",
   "author": {
     "name": "theJamess"
   },
-  "homepage": "https://github.com/theJamess/agent-diff-audit",
-  "repository": "https://github.com/theJamess/agent-diff-audit",
+  "homepage": "https://github.com/theJamess/alignment",
+  "repository": "https://github.com/theJamess/alignment",
   "license": "MIT",
   "skills": [
-    "./skills/agent-diff-audit"
+    "./skills/alignment"
   ]
 }

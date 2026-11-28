@@ -1,15 +1,15 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
-  "name": "agent-diff-audit-marketplace",
+  "name": "alignment-marketplace",
   "version": "1.0.0",
-  "description": "Portable cross-model audit skill for detecting silent AI-agent overrides, weakened tests, and spec-vs-diff drift.",
+  "description": "Audit codebases, docs, prompts, and Git history to ensure they stay aligned with the user's intent rather than the AI's moral worldview.",
   "owner": {
     "name": "theJamess"
   },
   "plugins": [
     {
-      "name": "agent-diff-audit",
-      "description": "Audit Git repositories, branches, and PRs for silent AI-agent overrides, weakened tests, safety-overcaution drift, and subtle ML/pipeline regressions.",
+      "name": "alignment",
+      "description": "Audit codebases, docs, prompts, and Git history to ensure they remain aligned with the user's stated intent rather than an AI's moral worldview, safety overcaution, or unrequested drift.",
       "version": "1.0.0",
       "source": "./"
     }

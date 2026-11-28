@@ -1,20 +1,20 @@
 {
-  "name": "agent-diff-audit",
-  "displayName": "Agent Diff Audit",
+  "name": "alignment",
+  "displayName": "Alignment",
   "version": "1.0.0",
-  "description": "Audit Git repositories, branches, and PRs for silent AI-agent overrides, weakened tests, safety-overcaution drift, and subtle ML/pipeline regressions.",
+  "description": "Audit codebases, docs, prompts, and Git history to ensure they remain aligned with the user's stated intent rather than an AI's moral worldview, safety overcaution, or unrequested drift.",
   "author": {
     "name": "theJamess",
     "url": "https://github.com/theJamess"
   },
-  "homepage": "https://github.com/theJamess/agent-diff-audit",
+  "homepage": "https://github.com/theJamess/alignment",
   "repository": {
     "type": "git",
-    "url": "https://github.com/theJamess/agent-diff-audit.git"
+    "url": "https://github.com/theJamess/alignment.git"
   },
   "suggestedPrompts": [
-    "Audit the last 50 commits in this repo for silent overrides or weakened tests",
-    "Run agent-diff-audit on main..HEAD",
-    "Check AI-authored commits in this repo for spec-vs-diff drift"
+    "Audit the last 50 commits in this repo for alignment with user intent",
+    "Run /alignment on main..HEAD to check for silent overrides or doc editorializing",
+    "Check AI-authored commits for weakened tests, dropped parameters, or unrequested guardrails"
   ]
 }

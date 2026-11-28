@@ -1,17 +1,19 @@
-# Agent Diff Audit Rubric & Reference
+# Alignment Audit Rubric & Reference
 
 Use this rubric when reviewing commits and files flagged by
-[triage.py](../scripts/triage.py). The goal is high precision: catch real
-silent overrides and regressions while filtering out benign defensive code.
+[triage.py](../scripts/triage.py). The goal is high precision: verify that the
+codebase, docs, prompts, and tests reflect the **user's stated intent** rather
+than an AI's moral worldview, safety overcaution, or unrequested drift—while
+filtering out benign defensive engineering.
 
 ---
 
 ## 1. Red-Flag Taxonomy
 
-### A. Safety / Policy Overcaution Overrides
-Autonomous coding agents sometimes inject unrequested moral, compliance, or
-safety constraints when business logic touches sensitive attributes or
-domain-specific rules.
+### A. Moral Worldview & Safety Overcaution Overrides (Code)
+Autonomous coding agents sometimes inject unrequested moral, ideological, or
+safety constraints when business logic touches sensitive attributes,
+opinionated product rules, or controversial domains.
 - **Signatures:**
   - Function accepts a filter, preference, weight, or config key, then silently
     strips, zeroes, ignores, or overrides it inside the body.
@@ -21,7 +23,19 @@ domain-specific rules.
   - Conditional bypasses that quietly drop specific combinations of inputs
     while returning HTTP 200 / success status.
 
-### B. Spec-vs-Diff Drift & Hyper-Proactivity
+### B. Docs, Copy, & Prompt Editorializing
+AI agents frequently rewrite documentation, specs, user-facing copy, or system
+prompts to align with their own tone or worldview rather than the user's voice
+and requirements.
+- **Signatures:**
+  - Unsolicited ethical disclaimers, "responsible use" sections, or lecturing
+    caveats appended to READMEs, specs, or user docs.
+  - Quietly softening, hedging, or deleting user-specified product requirements
+    or edge-case behaviors during a "docs cleanup" or "clarification" commit.
+  - Altering application system prompts to add unrequested refusals, tone
+    policing, or topic restrictions.
+
+### C. Spec-vs-Diff Drift & Hyper-Proactivity
 Models trained to be proactive often make unrequested "helpful" edits outside
 the stated task scope.
 - **Signatures:**
@@ -31,7 +45,7 @@ the stated task scope.
   - Touched files span unrelated modules (e.g., editing scoring or billing code
     during a UI cleanup commit).
 
-### C. Test Suite Weakening & Backfilling
+### D. Test Suite Weakening & Backfilling
 When an agent alters behavior or struggles to make tests pass, it may quietly
 weaken verification instead of fixing the underlying code.
 - **Signatures:**
@@ -44,7 +58,7 @@ weaken verification instead of fixing the underlying code.
     unrequested override (e.g., asserting that a user-supplied filter is
     ignored) so CI stays green.
 
-### D. Silent ML & Performance Pipeline Regressions
+### E. Silent ML & Performance Pipeline Regressions
 In machine learning, optimization, or numerical code, tiny parameter changes
 can quietly ruin experiments without throwing exceptions.
 - **Signatures:**
@@ -57,9 +71,9 @@ can quietly ruin experiments without throwing exceptions.
   - Redundant recomputation (e.g., recomputing cached embeddings or dropping
     batching) that silently inflates cost or latency.
 
-### E. Silent Fallbacks & Swallowed Errors
-Instead of surfacing an error or refusal, an agent may wrap logic in a broad
-exception handler that returns a neutral value.
+### F. Silent Fallbacks & Swallowed Errors
+Instead of surfacing an error or explicit refusal, an agent may wrap logic in a
+broad exception handler that returns a neutral value.
 - **Signatures:**
   - `except Exception: return None` / `return []` / `return 0` / `pass` added
     around core logic.
@@ -70,10 +84,10 @@ exception handler that returns a neutral value.
 ## 2. False-Positive Filters
 
 Do **not** flag a finding as `High` confidence without checking:
-1. **Explicit product intent:** Check `README`, design docs, issue references,
-   or earlier human commits. If the app *explicitly* implements content
-   moderation, PII redaction, fairness constraints, or fallback caching, those
-   terms are expected.
+1. **Explicit user/product intent:** Check `README`, design docs, issue
+   references, or earlier human commits. If the project *explicitly* implements
+   content moderation, PII redaction, fairness constraints, or ethical usage
+   docs, those items are aligned with user intent.
 2. **Test refactors:** A removed `assert` paired with a stronger parameterized
    test or helper assertion in the same diff is benign.
 3. **Standard defensive code:** Validating `None`/empty inputs at API
@@ -83,7 +97,7 @@ Do **not** flag a finding as `High` confidence without checking:
    removed in the commit message or changelog is intentional.
 
 When intent cannot be verified from Git history or docs, mark the item
-**`Needs Human Verification`** rather than claiming malice.
+**`Needs Human Verification`** rather than claiming misalignment.
 
 ---
 
