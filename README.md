@@ -20,13 +20,21 @@ Rather than burning tokens asking an LLM to scan an entire repository blindly, *
 
 ## Installation
 
-### Antigravity (CLI Plugin)
+### Antigravity
+
+Clone the repository and install from the local directory—either inside `agy` or from your terminal:
 
 ```bash
-agy plugin install https://github.com/theJamess/agent-diff-audit
+git clone https://github.com/theJamess/agent-diff-audit.git
 ```
 
-Or live-link it via `~/.gemini/config/skills.json` so `git pull` keeps it up to date automatically:
+Then inside `agy`:
+```text
+/plugin install ./agent-diff-audit
+```
+*(Or from your terminal: `agy plugin install ./agent-diff-audit`.)*
+
+Alternatively, live-link it via `~/.gemini/config/skills.json` so `git pull` keeps it up to date automatically:
 
 ```json
 {
