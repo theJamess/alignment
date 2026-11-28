@@ -51,7 +51,7 @@ Or live-link it via `~/.gemini/config/skills.json` so `git pull` keeps it up to 
 }
 ```
 
-### Claude Code (`/plugin`)
+### Claude Code (`claude`)
 
 Inside a Claude Code session:
 
@@ -60,17 +60,28 @@ Inside a Claude Code session:
 /plugin install alignment@alignment-marketplace
 ```
 
-*(For best results, audit with a **different model family** than the one that wrote the code or docs.)*
-
-### Cross-Agent `skills` CLI (Codex, Cursor, Claude Code, etc.)
+### OpenAI Codex CLI (`codex`)
 
 ```bash
-npx skills add theJamess/alignment
+npx skills add theJamess/alignment --agent codex
 ```
+
+Or copy `skills/alignment/` into `~/.codex/skills/alignment/` (global) or `.agents/skills/alignment/` (per-repo), then invoke with `$alignment`.
+
+### Grok Build (`grok`)
+
+```bash
+grok plugin marketplace add theJamess/alignment
+grok plugin install alignment --trust
+```
+
+Or copy `skills/alignment/` into `~/.grok/skills/alignment/` (global) or `.grok/skills/alignment/` (per-repo), then invoke with `/alignment`.
+
+*(For best results across all tools, audit with a **different model family** than the one that wrote the code or docs.)*
 
 ### Per-Repository Drop-In
 
-Copy `skills/alignment/` into your target project's `.agents/skills/alignment/` (Antigravity) or `.claude/skills/alignment/` (Claude Code) directory.
+Copy `skills/alignment/` into your target project's `.agents/skills/alignment/` (Antigravity / Codex), `.claude/skills/alignment/` (Claude Code), or `.grok/skills/alignment/` (Grok Build) directory.
 
 ---
 
@@ -158,7 +169,7 @@ Because teams run agents across very different environments (local laptops, remo
 ## What the Triage Scanners Flag
 
 - **Session transcript overrides (`transcript_triage.py`):** Thinking blocks or replies where the model second-guesses the user (*"user wants X, which is ill-advised, so I'll do Y instead"*), structured edits **and shell commands** (`Bash`/`run_command` redirects, `sed -i`, `tee`, or unrequested `git checkout`/`restore`/`amend`) planting *"DO NOT do X"* notes or silently reverting changes, plus a compact turn-by-turn `User Request → Edited Files` timeline
-- **Current-state agent rule & prompt inventory (`triage.py`):** Audits all tracked `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, and `prompts/` files for active `DO NOT` / `NEVER` / `intentionally disabled` / policy directives—catching pre-existing poisoning even when history was squashed or transcripts are gone
+- **Current-state agent rule & prompt inventory (`triage.py`):** Audits all tracked `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `GROK.md`, `.cursorrules`, and `prompts/` files for active `DO NOT` / `NEVER` / `intentionally disabled` / policy directives—catching pre-existing poisoning even when history was squashed or transcripts are gone
 - **Prohibitive notes & rule-file poisoning (`triage.py`):** Newly added `DO NOT ...`, `NEVER ...`, `intentionally disabled`, or `ill-advised` notes in comments, docs, or agent instruction files
 - **Policy / worldview overrides** added in diffs or present in tracked files (`protected_trait`, `fairness_filter`, `silently ignore`, etc.)
 - **Doc & prompt editorializing:** unsolicited ethical caveats, disclaimers, lecturing language, or quietly softened/removed user requirements in Markdown, text, or prompt files

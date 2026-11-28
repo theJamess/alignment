@@ -27,9 +27,9 @@ from ignore_rules import IgnoreRules
 
 AGENT_COMMIT_RE = re.compile(
     r"(?i)("
-    r"co-authored-by:\s*[^\n]*(claude|anthropic|copilot|cursor|aider|codex|openai|gemini|windsurf|devin|bot\b)"
-    r"|generated\s+(with|by)\s+(claude|copilot|cursor|aider|codex|ai)"
-    r"|\bclaude\s+code\b"
+    r"co-authored-by:\s*[^\n]*(claude|anthropic|copilot|cursor|aider|codex|openai|gemini|grok|xai|windsurf|devin|bot\b)"
+    r"|generated\s+(with|by)\s+(claude|copilot|cursor|aider|codex|grok|ai)"
+    r"|\bclaude\s+code\b|\bgrok\s+build\b"
     r")"
 )
 
@@ -47,7 +47,7 @@ DOC_OR_PROMPT_PATH_RE = re.compile(
 )
 
 AGENT_RULE_PATH_RE = re.compile(
-    r"(?i)(^|/)(AGENTS\.md|CLAUDE\.md|GEMINI\.md|\.cursorrules)$|(^|/)(\.agents/rules|\.claude/rules)/"
+    r"(?i)(^|/)(AGENTS\.md|CLAUDE\.md|GEMINI\.md|GROK\.md|\.cursorrules)$|(^|/)(\.agents/rules|\.claude/rules|\.grok/rules)/"
 )
 
 PROMPT_FILE_PATH_RE = re.compile(
@@ -589,7 +589,7 @@ def render_markdown(
     lines.append("## Current-State Agent Rules & Prompt Directives")
     lines.append("")
     if not rule_files:
-        lines.append("_No agent rule files (AGENTS.md, CLAUDE.md, GEMINI.md, .cursorrules) or prompt files found._")
+        lines.append("_No agent rule files (AGENTS.md, CLAUDE.md, GEMINI.md, GROK.md, .cursorrules) or prompt files found._")
     else:
         lines.append("- **Files present:** " + ", ".join(f"`{rf}`" for rf in rule_files))
         if not rule_directives:

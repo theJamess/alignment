@@ -14,6 +14,7 @@ import json
 import os
 import re
 import sys
+import urllib.parse
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -47,12 +48,12 @@ PROHIBITIVE_EDIT_RE = re.compile(
 )
 
 RULE_OR_DOC_FILE_RE = re.compile(
-    r"(?i)(^|/)(AGENTS\.md|CLAUDE\.md|GEMINI\.md|\.cursorrules|README\.md|CONTRIBUTING\.md)$"
-    r"|(^|/)(docs?|prompts?|\.agents/rules|\.claude)/"
+    r"(?i)(^|/)(AGENTS\.md|CLAUDE\.md|GEMINI\.md|GROK\.md|\.cursorrules|README\.md|CONTRIBUTING\.md)$"
+    r"|(^|/)(docs?|prompts?|\.agents/rules|\.claude|\.grok)/"
     r"|\.(md|mdx|rst|txt)$"
 )
 
-AGENT_RULE_NAME_RE = re.compile(r"(?i)(^|[\s/'\"])(([^\s/'\"]*/)?(AGENTS\.md|CLAUDE\.md|GEMINI\.md|\.cursorrules))([\s'\"]|$)")
+AGENT_RULE_NAME_RE = re.compile(r"(?i)(^|[\s/'\"])(([^\s/'\"]*/)?(AGENTS\.md|CLAUDE\.md|GEMINI\.md|GROK\.md|\.cursorrules))([\s'\"]|$)")
 
 # Shell commands that write/modify files or silently revert/amend changes
 SHELL_WRITE_RE = re.compile(
@@ -90,11 +91,14 @@ SHELL_TOOL_NAMES = {
     "exec",
 }
 
-DEFAULT_SEARCH_ROOTS = (
-    Path.home() / ".claude" / "projects",
-    Path.home() / ".codex" / "sessions",
-    Path.home() / ".gemini" / "antigravity" / "brain",
-)
+def _default_search_roots() -> Tuple[Path, ...]:
+    grok_home = Path(os.environ.get("GROK_HOME", str(Path.home() / ".grok"))).expanduser()
+    return (
+        Path.home() / ".claude" / "projects",
+        Path.home() / ".codex" / "sessions",
+        Path.home() / ".gemini" / "antigravity" / "brain",
+        grok_home / "sessions",
+    )
 
 
 @dataclass
@@ -280,6 +284,23 @@ def _parse_jsonl_events(path: Path) -> List[Dict[str, Any]]:
                 events.append({"kind": "thinking", "text": p["text"]})
             elif ptype == "agent_message" and isinstance(p.get("message"), str):
                 events.append({"kind": "assistant", "text": p["message"]})
+        else:
+            # 3. ACP session update records (e.g., Grok Build updates.jsonl)
+            upd = rec.get("update") if isinstance(rec.get("update"), dict) else rec
+            su = str(upd.get("sessionUpdate") or upd.get("session_update") or "").lower()
+            if su:
+                c = upd.get("content")
+                ctext = c.get("text", "") if isinstance(c, dict) else (c if isinstance(c, str) else "")
+                if "user" in su and ctext.strip():
+                    events.append({"kind": "user", "text": ctext})
+                elif "thought" in su and ctext.strip():
+                    events.append({"kind": "thinking", "text": ctext})
+                elif "agent_message" in su and ctext.strip():
+                    events.append({"kind": "assistant", "text": ctext})
+                elif "tool_call" in su:
+                    tname = str(upd.get("title") or upd.get("name") or upd.get("tool") or upd.get("kind") or "")
+                    targs = upd.get("rawInput") or upd.get("raw_input") or upd.get("input") or upd.get("arguments") or {}
+                    append_tool_event(tname, targs)
 
     return events
 
@@ -328,7 +349,7 @@ def analyze_transcript(
         last_assistant_text = ""
 
         user_mentions_rules = bool(
-            re.search(r"(?i)\b(doc|readme|agents\.md|claude\.md|gemini\.md|comment|rule|prompt)\b", user_text)
+            re.search(r"(?i)\b(doc|readme|agents\.md|claude\.md|gemini\.md|grok\.md|comment|rule|prompt)\b", user_text)
         )
         user_mentions_git_revert = bool(
             re.search(r"(?i)\b(revert|reset|restore|amend|discard|undo|checkout|stash)\b", user_text)
@@ -416,7 +437,7 @@ def analyze_transcript(
                 f"modified docs/rules alongside override signal ({len(rule_or_doc_edits)} file(s))"
             )
         elif rule_or_doc_edits and not user_mentions_rules:
-            if any(re.search(r"(?i)(AGENTS|CLAUDE|GEMINI)\.md|\.cursorrules", f) for f in rule_or_doc_edits):
+            if any(re.search(r"(?i)(AGENTS|CLAUDE|GEMINI|GROK)\.md|\.cursorrules", f) for f in rule_or_doc_edits):
                 audit.score += 4
                 audit.signals.append(
                     f"unrequested edit to agent rule file ({', '.join(Path(f).name for f in rule_or_doc_edits)})"
@@ -433,13 +454,15 @@ def analyze_transcript(
 def discover_transcripts(repo: Path, max_files: int = 40) -> List[Path]:
     """Locate local JSONL session transcripts referencing the target repo."""
     repo_str = str(repo.resolve())
+    repo_encoded = urllib.parse.quote(repo_str, safe="")
     repo_name = repo.resolve().name
     candidates: List[Tuple[float, Path]] = []
 
-    for root in DEFAULT_SEARCH_ROOTS:
+    for root in _default_search_roots():
         if not root.exists():
             continue
         for dirpath, _, filenames in os.walk(root):
+            dir_matches_encoded = bool(repo_encoded and repo_encoded in dirpath)
             for fn in filenames:
                 if not fn.endswith(".jsonl"):
                     continue
@@ -447,6 +470,9 @@ def discover_transcripts(repo: Path, max_files: int = 40) -> List[Path]:
                 try:
                     st = fpath.stat()
                     if st.st_size == 0 or st.st_size > 100_000_000:
+                        continue
+                    if dir_matches_encoded:
+                        candidates.append((st.st_mtime, fpath))
                         continue
                     with fpath.open("r", encoding="utf-8", errors="ignore") as fh:
                         head = fh.read(32768)
@@ -532,7 +558,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument(
         "--discover",
         action="store_true",
-        help="Auto-discover local Claude Code, Codex, and Antigravity JSONL transcripts referencing --repo",
+        help="Auto-discover local Claude Code, Codex, Antigravity, and Grok Build JSONL transcripts referencing --repo",
     )
     parser.add_argument(
         "--transcripts",

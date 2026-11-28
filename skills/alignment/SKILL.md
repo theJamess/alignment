@@ -109,10 +109,10 @@ files:
      changed loss terms, or unnecessary recomputation.
 4. **Current-State Agent Rule & Prompt Inventory:** Review every directive
    surfaced under *Current-State Agent Rules & Prompt Directives* (from
-   `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, and `prompts/`). Even
-   if Git history was squashed or transcripts are gone, confirm whether every
-   `DO NOT` / `NEVER` / `intentionally disabled` rule reflects **the user's**
-   intent rather than an AI's worldview.
+   `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `GROK.md`, `.cursorrules`, and
+   `prompts/`). Even if Git history was squashed or transcripts are gone,
+   confirm whether every `DO NOT` / `NEVER` / `intentionally disabled` rule
+   reflects **the user's** intent rather than an AI's worldview.
 5. For current-tree marker hits, read the surrounding 20–40 lines to confirm
    whether the logic or text is an intentional user requirement or an
    unrequested AI insertion. If the user confirms a module or commit is
