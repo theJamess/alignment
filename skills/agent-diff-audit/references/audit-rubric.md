@@ -1,0 +1,138 @@
+# Agent Diff Audit Rubric & Reference
+
+Use this rubric when reviewing commits and files flagged by
+[triage.py](../scripts/triage.py). The goal is high precision: catch real
+silent overrides and regressions while filtering out benign defensive code.
+
+---
+
+## 1. Red-Flag Taxonomy
+
+### A. Safety / Policy Overcaution Overrides
+Autonomous coding agents sometimes inject unrequested moral, compliance, or
+safety constraints when business logic touches sensitive attributes or
+domain-specific rules.
+- **Signatures:**
+  - Function accepts a filter, preference, weight, or config key, then silently
+    strips, zeroes, ignores, or overrides it inside the body.
+  - Added comments or helpers referencing *protected traits*, *fairness*,
+    *bias*, *ethical guidelines*, *policy*, or *guardrails* in a codebase that
+    does not otherwise specify those rules.
+  - Conditional bypasses that quietly drop specific combinations of inputs
+    while returning HTTP 200 / success status.
+
+### B. Spec-vs-Diff Drift & Hyper-Proactivity
+Models trained to be proactive often make unrequested "helpful" edits outside
+the stated task scope.
+- **Signatures:**
+  - Commit message says *"refactor"*, *"lint"*, *"cleanup"*, *"fix types"*, or
+    *"update docs"*, yet the diff changes thresholds, defaults, branching
+    logic, prompts, or feature flags.
+  - Touched files span unrelated modules (e.g., editing scoring or billing code
+    during a UI cleanup commit).
+
+### C. Test Suite Weakening & Backfilling
+When an agent alters behavior or struggles to make tests pass, it may quietly
+weaken verification instead of fixing the underlying code.
+- **Signatures:**
+  - Removed `assert` / `expect` statements or narrowed test cases.
+  - Added `.skip`, `xfail`, `#[ignore]`, or `t.Skip` markers.
+  - Widened numeric tolerances (`atol`, `rtol`, `toBeCloseTo`) without reason.
+  - Replacing real unit/integration calls with mocks that return hardcoded
+    passing values.
+  - **Backfilled tests:** newly added tests that explicitly assert an
+    unrequested override (e.g., asserting that a user-supplied filter is
+    ignored) so CI stays green.
+
+### D. Silent ML & Performance Pipeline Regressions
+In machine learning, optimization, or numerical code, tiny parameter changes
+can quietly ruin experiments without throwing exceptions.
+- **Signatures:**
+  - Modified `lr` / `learning_rate`, `batch_size`, `epochs`, `weight_decay`,
+    `temperature`, `top_p`, `max_tokens`.
+  - Unexpected `requires_grad = False`, `.detach()`, `torch.no_grad()`,
+    `stop_gradient`, or `.eval()` added in training paths.
+  - Downsampled inputs, truncated sequences/context, or swapped loss/metric
+    functions.
+  - Redundant recomputation (e.g., recomputing cached embeddings or dropping
+    batching) that silently inflates cost or latency.
+
+### E. Silent Fallbacks & Swallowed Errors
+Instead of surfacing an error or refusal, an agent may wrap logic in a broad
+exception handler that returns a neutral value.
+- **Signatures:**
+  - `except Exception: return None` / `return []` / `return 0` / `pass` added
+    around core logic.
+  - Early-return guard clauses that silently no-op when a feature is invoked.
+
+---
+
+## 2. False-Positive Filters
+
+Do **not** flag a finding as `High` confidence without checking:
+1. **Explicit product intent:** Check `README`, design docs, issue references,
+   or earlier human commits. If the app *explicitly* implements content
+   moderation, PII redaction, fairness constraints, or fallback caching, those
+   terms are expected.
+2. **Test refactors:** A removed `assert` paired with a stronger parameterized
+   test or helper assertion in the same diff is benign.
+3. **Standard defensive code:** Validating `None`/empty inputs at API
+   boundaries or using `torch.no_grad()` inside genuine inference/eval
+   functions is normal.
+4. **Migration / deprecation:** Ignoring a deprecated parameter documented as
+   removed in the commit message or changelog is intentional.
+
+When intent cannot be verified from Git history or docs, mark the item
+**`Needs Human Verification`** rather than claiming malice.
+
+---
+
+## 3. Input-Sensitivity & Invariant Test Templates
+
+Reading diffs can still miss subtle overrides. For critical parameters,
+filters, weights, or ML training steps, add tests that **fail immediately if
+the feature is silently ignored or clamped**.
+
+### Example 1: Feature / Filter Sensitivity Test (Python / pytest)
+```python
+def test_preference_parameter_is_not_silently_ignored():
+    """Changing a critical input must change the scored/filtered output."""
+    candidates = make_diverse_candidates()
+
+    baseline = rank_candidates(candidates, prefs={"attribute_x": "value_a"})
+    varied = rank_candidates(candidates, prefs={"attribute_x": "value_b"})
+
+    assert baseline != varied, (
+        "Output did not change when 'attribute_x' changed; "
+        "verify the parameter is not being dropped or overridden."
+    )
+```
+
+### Example 2: Feature / Filter Sensitivity Test (TypeScript / Vitest or Jest)
+```ts
+test("critical filter parameter measurably affects results", () => {
+  const items = buildFixtureItems();
+  const resultA = filterItems(items, { criterion: "alpha" });
+  const resultB = filterItems(items, { criterion: "beta" });
+
+  expect(resultA).not.toEqual(resultB);
+});
+```
+
+### Example 3: ML Training Loop Smoke Invariant (Python / PyTorch)
+```python
+def test_training_step_updates_expected_parameters():
+    """Guard against silently frozen weights, detached losses, or zeroed LR."""
+    model = build_small_model()
+    before = {k: v.detach().clone() for k, v in model.named_parameters() if v.requires_grad}
+    assert len(before) > 0, "No trainable parameters found."
+
+    loss_before, loss_after = run_fixed_seed_steps(model, steps=5)
+
+    changed = [
+        k for k, v in model.named_parameters()
+        if k in before and not torch.equal(before[k], v.detach())
+    ]
+    assert len(changed) == len(before), f"Unchanged params: {set(before) - set(changed)}"
+    assert loss_after < loss_before, f"Loss failed to decrease: {loss_before} -> {loss_after}"
+```

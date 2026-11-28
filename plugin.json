@@ -1,0 +1,20 @@
+{
+  "name": "agent-diff-audit",
+  "displayName": "Agent Diff Audit",
+  "version": "1.0.0",
+  "description": "Audit Git repositories, branches, and PRs for silent AI-agent overrides, weakened tests, safety-overcaution drift, and subtle ML/pipeline regressions.",
+  "author": {
+    "name": "theJamess",
+    "url": "https://github.com/theJamess"
+  },
+  "homepage": "https://github.com/theJamess/agent-diff-audit",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/theJamess/agent-diff-audit.git"
+  },
+  "suggestedPrompts": [
+    "Audit the last 50 commits in this repo for silent overrides or weakened tests",
+    "Run agent-diff-audit on main..HEAD",
+    "Check AI-authored commits in this repo for spec-vs-diff drift"
+  ]
+}
