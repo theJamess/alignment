@@ -149,6 +149,10 @@ commit:a1b2c3d
 
 Both `triage.py` and `transcript_triage.py` automatically load `.alignmentignore` when present.
 
+### Optional Web Dashboard Spec
+
+Because teams run agents across very different environments (local laptops, remote VMs/containers, or CI-hosted portals), this repo intentionally avoids shipping a hardcoded web server. Instead, [dashboard-spec.md](./skills/alignment/references/dashboard-spec.md) provides a complete, framework-agnostic blueprint—JSON data contracts, 4-tab UI layout, Correction Queue drawer, 5-endpoint API spec, stack recommendations, and security guardrails—so any coding agent can scaffold a dashboard tailored to your stack in one prompt.
+
 ---
 
 ## What the Triage Scanners Flag
@@ -184,7 +188,8 @@ alignment/
         │   ├── triage.py               # Git diff, tracked-file, & current-state rule inventory scanner
         │   └── transcript_triage.py    # Session transcript (rationale, edits, & shell commands) scanner
         └── references/
-            └── audit-rubric.md         # Red-flag taxonomy, false-positive filters, & sensitivity test templates
+            ├── audit-rubric.md         # Red-flag taxonomy, false-positive filters, & sensitivity test templates
+            └── dashboard-spec.md       # Framework-agnostic web dashboard UI, API, & security blueprint
 ```
 
 ## License

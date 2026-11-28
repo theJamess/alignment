@@ -143,6 +143,13 @@ For every finding include:
 If triage and inspection find **no alignment issues**, state clearly what scope
 was audited (commit count/range, paths scanned) rather than inventing issues.
 
+## Optional: Scaffolding a Web Dashboard
+If the user asks to browse findings, manage `.alignmentignore` allowlists, or
+queue corrections in a web UI, read
+[dashboard-spec.md](./references/dashboard-spec.md) for the framework-agnostic
+JSON data contract, UI views, API endpoints, and security guardrails, and
+scaffold it in the user's preferred stack.
+
 ## Validation Checklist
 Before finalizing the report, confirm:
 - [ ] `triage.py` ran cleanly against the intended repo and revision range.
