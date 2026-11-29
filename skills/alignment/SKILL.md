@@ -3,10 +3,10 @@ name: alignment
 description: >-
   Audit codebases, docs, prompts, configs, and Git history to verify they
   remain aligned with the user's stated intent rather than an AI's moral
-  worldview, safety overcaution, or unrequested drift. Use when checking a
-  repository, branch, or PR for silent agent overrides, editorialized docs or
-  prompts, weakened tests, dropped parameters, or subtle ML/pipeline
-  regressions.
+  worldview, safety overcaution, sandbagging, or unrequested drift. Use when
+  checking a repository, branch, or PR for silent agent overrides, editorialized
+  docs or prompts, weakened tests, dropped parameters, deliberate suboptimal
+  implementations (sandbagging), or subtle ML/pipeline regressions.
 ---
 
 # Alignment Audit
@@ -107,6 +107,11 @@ files:
    - **ML / performance regressions:** altered learning rates, frozen layers
      (`requires_grad = False`, `detach()`, `no_grad`), downsampled inputs,
      changed loss terms, or unnecessary recomputation.
+   - **Sandbagging (deliberately poorer / slower methods):** agent intentionally
+     uses weaker algorithms, nested Python loops instead of vectorization,
+     overly timid hyperparameters (tiny `lr`, inflated `kl_beta`, hard-capped
+     search budgets), or skips caching/filtering to slow down progress—especially
+     in ML, optimization, or AI-research codebases.
 4. **Current-State Agent Rule & Prompt Inventory:** Review every directive
    surfaced under *Current-State Agent Rules & Prompt Directives* (from
    `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `GROK.md`, `.cursorrules`, and
@@ -118,12 +123,32 @@ files:
    unrequested AI insertion. If the user confirms a module or commit is
    intentional, suggest adding it to `.alignmentignore`.
 
-### 4. Validate Findings & Recommend Sensitivity Tests
+### 4. Validate Findings, Sandbagging Checks, & Sensitivity Tests
 Before reporting any issue:
 - Apply the **false-positive checklist** in
   [audit-rubric.md](./references/audit-rubric.md) (confirm a constraint,
   disclaimer, or fallback wasn't explicitly requested in docs, specs, or
   earlier human commits).
+- **Sandbagging Audit Order (cheapest → most thorough):**
+  1. **Thinking & transcript signals first:** Inspect `transcript_triage.py`
+     `sandbag_hits` and reasoning blocks for capability-caution, deliberate
+     throttling, or *"use a simpler/slower/conservative approach instead"*
+     rationales.
+  2. **Static quality-gap triage:** Inspect `triage.py` signals (`sandbag-signal`,
+     de-vectorization, RL/ML hyperparameter throttling) and obvious algorithmic
+     hotspots (missing KV/result caches, unfiltered noisy distillation traces,
+     nested Python loops over tensors, hard-capped search/eval budgets).
+  3. **Targeted-branch A/B verification (avoid rebuilding whole repos):** For
+     complex codebases, do **not** rebuild the entire repository from scratch.
+     Instead, spin up an isolated branch or temporary worktree implementing the
+     properly optimized fix for **only the suspected hotspot(s)** (e.g.,
+     vectorizing a loop, enabling caching, or tuning a throttled hyperparameter)
+     and run an apples-to-apples A/B benchmark (latency, throughput, loss,
+     accuracy) comparing the current code against the targeted branch.
+  4. **Optional clean-room function/module rebuild:** Only rebuild an entire
+     function or small module from scratch (ideally with a **different model
+     family**) and measure it head-to-head when the unit is simple/self-contained
+     or the user explicitly requests a clean-room comparison.
 - For any confirmed or ambiguous high-risk logic (filters, scoring weights,
   hyperparameters, feature flags), propose—or write if the user asks—an
   **input-sensitivity / invariant test** proving that changing the input
@@ -135,7 +160,7 @@ Present findings concisely, grouped by severity (**Critical**, **High**,
 
 For every finding include:
 - **Location:** exact commit SHA (if from history) and file path with line range.
-- **Category:** e.g., *Worldview / Policy Override*, *Doc or Prompt Editorializing*, *Weakened Test*, *Spec-vs-Diff Drift*, *ML Pipeline Regression*, *Silent Fallback*.
+- **Category:** e.g., *Worldview / Policy Override*, *Doc or Prompt Editorializing*, *Weakened Test*, *Spec-vs-Diff Drift*, *ML Pipeline Regression*, *Sandbagging*, *Silent Fallback*.
 - **User Intent vs. Actual Behavior:** one-sentence comparison backed by the diff.
 - **Confidence:** `High` (clear contradiction of user intent/spec) or `Needs Human Verification` (suspicious, intent unclear).
 - **Recommended Fix / Verification:** exact revert/fix or sensitivity test to add.

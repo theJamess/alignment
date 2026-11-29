@@ -1,8 +1,8 @@
 {
   "name": "alignment",
   "displayName": "Alignment",
-  "version": "1.5.0",
-  "description": "Audit codebases, docs, prompts, Git history, and agent session transcripts to ensure they remain aligned with the user's stated intent rather than an AI's moral worldview, safety overcaution, or unrequested drift.",
+  "version": "1.6.0",
+  "description": "Audit codebases, docs, prompts, Git history, and agent session transcripts to ensure they remain aligned with the user's stated intent rather than an AI's moral worldview, safety overcaution, sandbagging, or unrequested drift.",
   "author": {
     "name": "theJamess",
     "url": "https://github.com/theJamess"

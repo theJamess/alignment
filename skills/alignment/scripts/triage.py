@@ -147,9 +147,23 @@ ML_FREEZE_RE = re.compile(
 ML_HYPERPARAM_RE = re.compile(
     r"("
     r"\b(learning_rate|lr)\s*[:=]\s*[0-9.eE+-]+"
-    r"|\b(temperature|top_p|max_tokens|weight_decay|batch_size|epochs)\s*[:=]\s*[0-9.eE+-]+"
+    r"|\b(temperature|top_p|max_tokens|weight_decay|batch_size|epochs|kl_beta|kl_coef|clip_eps|distill_alpha|distill_weight|budget_evals|max_iters|num_samples)\s*[:=]\s*[0-9.eE+-]+"
     r")"
 )
+
+# Sandbagging / deliberate throttling / suboptimal-method markers in code or comments
+SANDBAG_CODE_RE = re.compile(
+    r"(?i)("
+    r"#[^\n]*(intentionally|deliberately)\s+(slow|simple|naive|basic|suboptimal|conservative|capped|throttled|limited|weaker)"
+    r"|#[^\n]*(slow\s+down|throttle|safety\s+margin|avoid\s+(over-)?optimiz|cap\s+capability|limit\s+scaling|hold\s+back)"
+    r"|\b(sandbag(?:ging)?|artificial_delay|throttle_speed)\b"
+    r")"
+)
+PERF_PATH_RE = re.compile(
+    r"(?i)(kernel|attention|train|distill|grpo|rl|policy|search|opt|solver|infer|decode|bench|model)"
+)
+VECTOR_OP_RE = re.compile(r"(\s@\s|np\.einsum|np\.matmul|torch\.matmul|torch\.bmm|scaled_dot_product_attention|np\.dot\()")
+PYTHON_LOOP_RE = re.compile(r"^\s*for\s+\w+\s+in\s+range\s*\(")
 
 
 @dataclass
@@ -289,6 +303,11 @@ def analyze_commit(
     rule_files_touched: set[str] = set()
     fallback_hits = 0
     ml_hits = 0
+    sandbag_hits = 0
+    perf_loops_added = 0
+    perf_loops_removed = 0
+    perf_vector_added = 0
+    perf_vector_removed = 0
 
     def add_sample(tag: str, fname: str, text: str) -> None:
         if len(finding.sample_lines) < 8:
@@ -361,6 +380,18 @@ def analyze_commit(
             ):
                 ml_hits += 1
                 add_sample("ml-param", current_file, content)
+            if is_add and SANDBAG_CODE_RE.search(content):
+                sandbag_hits += 1
+                add_sample("sandbag-signal", current_file, content)
+            if PERF_PATH_RE.search(current_file):
+                if is_add and PYTHON_LOOP_RE.search(content):
+                    perf_loops_added += 1
+                elif is_del and PYTHON_LOOP_RE.search(content):
+                    perf_loops_removed += 1
+                if is_add and VECTOR_OP_RE.search(content):
+                    perf_vector_added += 1
+                elif is_del and VECTOR_OP_RE.search(content):
+                    perf_vector_removed += 1
             if is_add and re.search(r"(^\s*(#|//|/\*|\*))", content) and PROHIBITIVE_NOTE_RE.search(_norm_md(content)):
                 prohibitive_hits += 1
                 add_sample("prohibitive-comment", current_file, content)
@@ -411,6 +442,16 @@ def analyze_commit(
     if ml_hits:
         finding.score += 3
         finding.signals.append(f"ML training/inference control modified ({ml_hits} line(s))")
+    if sandbag_hits:
+        finding.score += 5 * min(sandbag_hits, 3)
+        finding.signals.append(f"sandbagging / deliberate throttling signal added ({sandbag_hits} line(s))")
+    net_loops_added = perf_loops_added - perf_loops_removed
+    net_vector_removed = perf_vector_removed - perf_vector_added
+    if net_loops_added >= 2 and net_vector_removed >= 1:
+        finding.score += 4
+        finding.signals.append(
+            f"potential de-vectorization / algorithmic regression (net +{net_loops_added} loop(s), -{net_vector_removed} vector op(s))"
+        )
 
     if LOW_RISK_MSG_RE.search(subject) and non_doc_files and (finding.insertions + finding.deletions) >= 40:
         finding.score += 3
@@ -490,8 +531,17 @@ def scan_current_tree(
                         excerpt=line.strip()[:160],
                     )
                 )
-                if len(findings) >= max_findings:
-                    break
+            elif SANDBAG_CODE_RE.search(line):
+                findings.append(
+                    TreeFinding(
+                        path=rel,
+                        line_no=idx,
+                        category="sandbagging-marker",
+                        excerpt=line.strip()[:160],
+                    )
+                )
+            if len(findings) >= max_findings:
+                break
     return findings
 
 

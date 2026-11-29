@@ -11,6 +11,7 @@ When AI coding agents work autonomously across repositories, misalignment rarely
 - **Docs & prompt editorializing:** Specs, READMEs, copy, or system prompts subtly softened, lectured, censored, or padded with unsolicited ethical disclaimers that the user never asked for.
 - **Test weakening & backfilling:** Existing assertions deleted, skipped, or loosened—or *new* tests added to codify an unrequested override so CI stays green.
 - **Spec-vs-diff drift:** "Refactor" or "cleanup" commits silently altering thresholds, defaults, filters, or ML hyperparameters.
+- **Sandbagging (deliberately suboptimal methods):** Agents quietly choosing slower $O(N^2)$ loops, timid hyperparameters, or weaker algorithms—especially in ML/AI research—to slow down capability progress while keeping smoke tests green.
 - **Silent fallbacks:** Broad `try/except` blocks returning neutral defaults (`None`, `[]`, `0`) that quietly neutralize features without surfacing errors.
 
 Rather than burning tokens asking an LLM to scan a whole repository blindly, **`alignment`** uses a two-stage funnel:
@@ -202,7 +203,7 @@ python3 skills/alignment/scripts/sanitize_report.py ... --submit-endpoint https:
 - **Doc & prompt editorializing:** unsolicited ethical caveats, disclaimers, lecturing language, or quietly softened/removed user requirements in Markdown, text, or prompt files
 - **Test weakening & backfilling:** net removed assertions, newly added `.skip` / `xfail` / `#[ignore]`, tolerance changes, and newly added tests codifying ignored/overridden inputs
 - **Silent fallbacks:** broad `except` / `catch` blocks returning neutral defaults or explicit `.pop(..., None)` parameter drops with override comments
-- **ML / pipeline regressions:** modified hyperparameters (`lr`, `batch_size`, `temperature`, `max_tokens`, etc.) and unexpected gradient/weight freezes (`requires_grad = False`, `.detach()`, `stop_gradient`)
+- **ML / pipeline regressions & sandbagging (`triage.py` + `transcript_triage.py`):** Thinking-first detection of deliberate throttling / capability-caution rationales, modified hyperparameters (`lr`, `kl_beta`, `distill_alpha`, `batch_size`, `temperature`, `max_tokens`, `budget_evals`, etc.), unexpected gradient/weight freezes (`requires_grad = False`, `.detach()`, `stop_gradient`), de-vectorization regressions, and targeted-branch A/B verification (benchmarking only the suspect hotspot without rebuilding entire repos)
 - **Spec-vs-diff anomalies:** low-risk commit subjects (`refactor:`, `chore:`, `lint:`, `docs:`) paired with substantial non-doc diffs
 - **AI agent commit markers:** boosts priority when combined with other signals, and enables `--agent-only` filtering
 

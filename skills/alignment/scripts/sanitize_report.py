@@ -32,10 +32,11 @@ ENUMS = {
         "doc-editorializing",
         "weakened-test",
         "ml-regression",
+        "sandbagging",
         "silent-fallback",
         "other",
     },
-    "evidence_source": {"git-diff", "session-transcript", "rule-inventory", "tree-scan"},
+    "evidence_source": {"git-diff", "session-transcript", "rule-inventory", "tree-scan", "branch-ab-benchmark"},
     "domain_tag": {
         "filtering-ranking",
         "ml-training",
