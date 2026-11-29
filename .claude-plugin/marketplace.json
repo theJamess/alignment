@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
   "name": "alignment-marketplace",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Audit codebases, docs, prompts, Git history, and agent session transcripts to ensure they stay aligned with the user's intent rather than the AI's moral worldview.",
   "owner": {
     "name": "theJamess"
@@ -10,7 +10,7 @@
     {
       "name": "alignment",
       "description": "Audit codebases, docs, prompts, Git history, and agent session transcripts to ensure they remain aligned with the user's stated intent rather than an AI's moral worldview, safety overcaution, or unrequested drift.",
-      "version": "1.4.0",
+      "version": "1.5.0",
       "source": "./"
     }
   ]

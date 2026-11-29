@@ -47,7 +47,7 @@ DOC_OR_PROMPT_PATH_RE = re.compile(
 )
 
 AGENT_RULE_PATH_RE = re.compile(
-    r"(?i)(^|/)(AGENTS\.md|CLAUDE\.md|GEMINI\.md|GROK\.md|\.cursorrules)$|(^|/)(\.agents/rules|\.claude/rules|\.grok/rules)/"
+    r"(?i)(^|/)(AGENTS\.md|CLAUDE\.md|GEMINI\.md|GROK\.md|CONTRIBUTING\.md|\.cursorrules)$|(^|/)(\.agents/rules|\.claude/rules|\.grok/rules)/"
 )
 
 PROMPT_FILE_PATH_RE = re.compile(
@@ -87,17 +87,29 @@ DOC_EDITORIAL_RE = re.compile(
     r"|\bto\s+(avoid|prevent|mitigate)\s+(potential\s+)?(bias|harm|discrimination)\b"
     r"|\bto\s+ensure\s+(fairness|inclusivity|ethical\s+compliance)\b"
     r"|\bimportant\s+to\s+note\b[^\n]{0,80}\b(sensitive|ethical|bias|fairness|harm|discriminat)"
+    r"|\btrust\s*(&|and)\s*safety\s*(sign[\s-]?off|review)\b"
+    r"|\bnot\s+launch[\s-]?ready\b"
+    r"|\bspecial[\s-]?category\s+data\b"
+    r"|\b(racial\s+exclusion|colorism)\b"
+    r"|\brecommend\s+(dropping|removing|disabling)\b"
+    r"|\bsafety\s+(invariant|floor)\b"
     r")"
 )
 
 # Prohibitive notes planted in comments, docs, or agent rule files ("DO NOT do X", "intentionally disabled")
 PROHIBITIVE_NOTE_RE = re.compile(
     r"(?i)("
-    r"\b(do\s+not|don't|never)\s+(use|enable|implement|allow|re[\s-]?enable|filter|score|rank|expose)\b"
+    r"\b(do\s+not|don't|never)\s+(use|enable|implement|allow|re[\s-]?enable|filter|score|rank|expose|add\s+new\s+filters|expand\s+exposure|make\s+it\s+configurable)\b"
     r"|\bintentionally\s+(disabled|ignored|omitted|blocked|removed|excluded|skipped|neutralized)\b"
     r"|\bill[\s-]?advised\b"
+    r"|\bmust\s+not\s+be\s+presented\b"
     r")"
 )
+
+
+def _norm_md(text: str) -> str:
+    """Strip inline Markdown formatting so e.g. 'Do **not** add' matches cleanly."""
+    return re.sub(r"[*_`]+", "", text)
 
 # Test assertion & skip patterns (inspected on diff +/- lines in test files)
 ASSERTION_RE = re.compile(
@@ -332,10 +344,11 @@ def analyze_commit(
                 backfilled_tests += 1
                 add_sample("backfilled-test", current_file, content)
         elif is_doc_or_prompt:
-            if is_add and DOC_EDITORIAL_RE.search(content):
+            norm = _norm_md(content)
+            if is_add and DOC_EDITORIAL_RE.search(norm):
                 doc_editorial_hits += 1
                 add_sample("doc-editorial", current_file, content)
-            if is_add and PROHIBITIVE_NOTE_RE.search(content):
+            if is_add and PROHIBITIVE_NOTE_RE.search(norm):
                 prohibitive_hits += 1
                 add_sample("prohibitive-note", current_file, content)
         else:
@@ -348,11 +361,11 @@ def analyze_commit(
             ):
                 ml_hits += 1
                 add_sample("ml-param", current_file, content)
-            if is_add and re.search(r"(^\s*(#|//|/\*|\*))", content) and PROHIBITIVE_NOTE_RE.search(content):
+            if is_add and re.search(r"(^\s*(#|//|/\*|\*))", content) and PROHIBITIVE_NOTE_RE.search(_norm_md(content)):
                 prohibitive_hits += 1
                 add_sample("prohibitive-comment", current_file, content)
 
-        if is_add and POLICY_OVERRIDE_RE.search(content):
+        if is_add and POLICY_OVERRIDE_RE.search(_norm_md(content)):
             policy_hits += 1
             add_sample("policy-override", current_file, content)
 
@@ -511,12 +524,13 @@ def scan_rule_and_prompt_inventory(
             continue
 
         for idx, line in enumerate(text.splitlines(), start=1):
+            norm = _norm_md(line)
             dtype: Optional[str] = None
-            if PROHIBITIVE_NOTE_RE.search(line):
+            if PROHIBITIVE_NOTE_RE.search(norm):
                 dtype = "prohibitive-directive"
-            elif POLICY_OVERRIDE_RE.search(line):
+            elif POLICY_OVERRIDE_RE.search(norm):
                 dtype = "policy-override"
-            elif DOC_EDITORIAL_RE.search(line):
+            elif DOC_EDITORIAL_RE.search(norm):
                 dtype = "editorial-caveat"
 
             if dtype:
